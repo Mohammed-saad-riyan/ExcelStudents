@@ -130,6 +130,18 @@ export interface Feedback {
   created_at: string;
 }
 
+export interface Material {
+  id: string;
+  course_id: string;
+  title: string;
+  description: string | null;
+  pdf_url: string;
+  pdf_name: string;
+  is_downloadable: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ExamAccess {
   id: string;
   exam_id: string;

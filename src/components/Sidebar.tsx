@@ -37,6 +37,7 @@ const adminLinks = [
   { href: "/admin/exams", label: "Exams", icon: BookOpen },
   { href: "/admin/assignments", label: "Assignments", icon: FileText },
   { href: "/admin/notes", label: "Class Notes", icon: StickyNote },
+  { href: "/admin/materials", label: "Materials", icon: FolderOpen },
   { href: "/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
