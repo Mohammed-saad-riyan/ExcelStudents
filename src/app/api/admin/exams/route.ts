@@ -71,8 +71,8 @@ export async function POST(request: Request) {
   const body = await request.json();
   const { type, title, description, courseId } = body;
 
-  if (!title || !courseId || !type) {
-    return NextResponse.json({ error: "Title, course, and type are required" }, { status: 400 });
+  if (!title || !type || (type !== "final" && !courseId)) {
+    return NextResponse.json({ error: "Title and type are required. Course is required for on-platform exams." }, { status: 400 });
   }
 
   // Google Form exam (external)
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
         exam_type: "google_form",
         title,
         description: description || "",
-        course_id: courseId,
+        course_id: null,
         form_url: formUrl || null,
         duration: 0,
         total_marks: 0,

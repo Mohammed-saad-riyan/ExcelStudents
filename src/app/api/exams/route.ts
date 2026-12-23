@@ -5,27 +5,25 @@ import { supabase, generateId } from "@/lib/supabase";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const userId = (session?.user as { id: string } | undefined)?.id;
+  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const userId = (session.user as { id: string }).id;
-
-  // Get student's enrolled courses
-  const { data: enrollments } = await supabase
-    .from("enrollments")
-    .select("course_id")
-    .eq("user_id", userId);
-
+  const { data: enrollments } = await supabase.from("enrollments").select("course_id").eq("user_id", userId);
   const enrolledCourseIds = enrollments?.map(e => e.course_id) || [];
 
-  // Get exams for enrolled courses
+  // Older Google Form quizzes use the final type and may still have a course.
+  const googleFormQuizzes = "exam_type.eq.google_form,and(type.eq.final,exam_type.is.null),and(type.eq.final,exam_type.eq.final)";
+  const visibility = enrolledCourseIds.length
+    ? `${googleFormQuizzes},course_id.in.(${enrolledCourseIds.map(id => JSON.stringify(id)).join(",")})`
+    : googleFormQuizzes;
   const { data: exams, error } = await supabase
     .from("exams")
     .select(`
-      *,
+      id, title, description, course_id, type, exam_type, duration, total_marks, passing_marks, form_url, is_active, created_at,
       courses:course_id (title)
     `)
     .eq("is_active", true)
-    .in("course_id", enrolledCourseIds.length > 0 ? enrolledCourseIds : ["none"])
+    .or(visibility)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -34,20 +32,20 @@ export async function GET() {
 
   // Get exam access for this student
   const examIds = exams?.map(e => e.id) || [];
-  const { data: accessGrants } = await supabase
+  const { data: accessGrants } = examIds.length ? await supabase
     .from("exam_access")
     .select("exam_id")
     .eq("user_id", userId)
-    .in("exam_id", examIds.length > 0 ? examIds : ["none"]);
+    .in("exam_id", examIds) : { data: [] };
 
   const accessSet = new Set(accessGrants?.map(a => a.exam_id) || []);
 
   // Get exam attempts for this student
-  const { data: attempts } = await supabase
+  const { data: attempts } = examIds.length ? await supabase
     .from("exam_attempts")
     .select("exam_id, status, score, total_marks, completed_at")
     .eq("user_id", userId)
-    .in("exam_id", examIds.length > 0 ? examIds : ["none"]);
+    .in("exam_id", examIds) : { data: [] };
 
   const attemptMap = new Map(attempts?.map(a => [a.exam_id, a]) || []);
 

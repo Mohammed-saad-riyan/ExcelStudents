@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS exams (
   id TEXT PRIMARY KEY DEFAULT ('c' || substr(md5(random()::text), 1, 24)),
   title TEXT NOT NULL,
   description TEXT NOT NULL,
-  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
   type TEXT NOT NULL DEFAULT 'mcq', -- mcq | final
   duration INTEGER NOT NULL DEFAULT 0, -- minutes (0 for final exams)
   total_marks INTEGER NOT NULL DEFAULT 0,

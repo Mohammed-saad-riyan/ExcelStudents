@@ -39,7 +39,7 @@ export interface Exam {
   id: string;
   title: string;
   description: string;
-  course_id: string;
+  course_id: string | null;
   type: string;
   duration: number;
   total_marks: number;

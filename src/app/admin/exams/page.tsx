@@ -23,11 +23,6 @@ import {
   Award,
 } from "lucide-react";
 
-interface CourseOption {
-  id: string;
-  title: string;
-}
-
 interface ExamItem {
   id: string;
   title: string;
@@ -39,7 +34,7 @@ interface ExamItem {
   duration: number;
   totalMarks: number;
   createdAt: string;
-  course: { id: string; title: string };
+  course: { id: string; title: string } | null;
   _count: { attempts: number };
 }
 
@@ -47,13 +42,12 @@ export default function AdminExamsPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [exams, setExams] = useState<ExamItem[]>([]);
-  const [courses, setCourses] = useState<CourseOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingExam, setEditingExam] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", courseId: "", formUrl: "" });
+  const [form, setForm] = useState({ title: "", description: "", formUrl: "" });
 
   useEffect(() => {
     if (status === "unauthenticated") router.push("/login");
@@ -72,24 +66,27 @@ export default function AdminExamsPage() {
     const res = await fetch("/api/admin/exams");
     const data = await res.json();
     setExams(data.exams || []);
-    setCourses(data.courses || []);
     setLoading(false);
   };
 
   const handleCreate = async () => {
-    if (!form.title || !form.description || !form.courseId) return;
+    if (!form.title || !form.description) return;
     setSaving(true);
-    await fetch("/api/admin/exams", {
+    const response = await fetch("/api/admin/exams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "final",
         title: form.title,
         description: form.description,
-        courseId: form.courseId,
         formUrl: form.formUrl || null,
       }),
     });
+    if (!response.ok) {
+      setSaving(false);
+      alert("Could not create the quiz. Please try again.");
+      return;
+    }
     resetForm();
     setSaving(false);
     fetchExams();
@@ -103,7 +100,7 @@ export default function AdminExamsPage() {
       body: JSON.stringify({ examId, formUrl: form.formUrl || null }),
     });
     setEditingExam(null);
-    setForm({ title: "", description: "", courseId: "", formUrl: "" });
+    setForm({ title: "", description: "", formUrl: "" });
     setSaving(false);
     fetchExams();
   };
@@ -125,14 +122,14 @@ export default function AdminExamsPage() {
 
   const startEditUrl = (exam: ExamItem) => {
     setEditingExam(exam.id);
-    setForm({ title: "", description: "", courseId: "", formUrl: exam.formUrl || "" });
+    setForm({ title: "", description: "", formUrl: exam.formUrl || "" });
     setShowForm(false);
   };
 
   const resetForm = () => {
     setShowForm(false);
     setEditingExam(null);
-    setForm({ title: "", description: "", courseId: "", formUrl: "" });
+    setForm({ title: "", description: "", formUrl: "" });
   };
 
   if (status === "loading" || loading) {
@@ -170,7 +167,7 @@ export default function AdminExamsPage() {
                 Create Exam
               </button>
               <button
-                onClick={() => { setShowForm(true); setEditingExam(null); setForm({ title: "", description: "", courseId: "", formUrl: "" }); }}
+                onClick={() => { setShowForm(true); setEditingExam(null); setForm({ title: "", description: "", formUrl: "" }); }}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-xl hover:bg-gray-200 transition-all"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -197,7 +194,7 @@ export default function AdminExamsPage() {
                 </button>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid gap-4">
                 <div className="space-y-1">
                   <label className="text-sm font-medium text-gray-700">Title</label>
                   <input
@@ -207,19 +204,6 @@ export default function AdminExamsPage() {
                     placeholder="e.g. PPTTC Mid-Term Quiz"
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                   />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-sm font-medium text-gray-700">Course</label>
-                  <select
-                    value={form.courseId}
-                    onChange={(e) => setForm((p) => ({ ...p, courseId: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none bg-white"
-                  >
-                    <option value="">Select course...</option>
-                    {courses.map((c) => (
-                      <option key={c.id} value={c.id}>{c.title}</option>
-                    ))}
-                  </select>
                 </div>
               </div>
 
@@ -254,7 +238,7 @@ export default function AdminExamsPage() {
                 </button>
                 <button
                   onClick={handleCreate}
-                  disabled={saving || !form.title || !form.description || !form.courseId}
+                  disabled={saving || !form.title || !form.description}
                   className="flex items-center gap-1.5 px-5 py-2 bg-[#075aae] text-white text-sm font-medium rounded-lg hover:bg-[#064a8e] transition-colors disabled:opacity-50"
                 >
                   {saving ? (
@@ -295,7 +279,7 @@ export default function AdminExamsPage() {
                         </div>
                         <div>
                           <h4 className="font-semibold text-gray-900">{exam.title}</h4>
-                          <p className="text-xs text-gray-500 mt-0.5">{exam.course.title}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{exam.course?.title}</p>
                           <div className="flex items-center gap-3 mt-1.5">
                             <span className="text-xs text-gray-400 flex items-center gap-1">
                               <Clock className="w-3 h-3" /> {exam.duration} mins
@@ -400,7 +384,7 @@ export default function AdminExamsPage() {
                         </div>
                         <div>
                           <h4 className="font-semibold text-gray-900">{exam.title}</h4>
-                          <p className="text-xs text-gray-500 mt-0.5">{exam.course.title}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">All students</p>
                           {exam.formUrl ? (
                             <a
                               href={exam.formUrl}

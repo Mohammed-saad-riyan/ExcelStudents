@@ -25,7 +25,7 @@ interface Exam {
   examType: string;
   duration: number;
   totalMarks: number;
-  course: { title: string };
+  course: { title: string } | null;
   hasAccess: boolean;
   attempt: {
     status: string;
@@ -40,33 +40,46 @@ function ExamsContent() {
   const searchParams = useSearchParams();
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
 
   useEffect(() => {
-    if (status === "unauthenticated") router.push("/login");
+    if (status === "unauthenticated") router.replace("/login");
   }, [status, router]);
 
   useEffect(() => {
-    if (searchParams.get("submitted") === "true") {
+    if (session && searchParams.get("submitted") === "true") {
       setShowSuccess(true);
       setTimeout(() => setShowSuccess(false), 5000);
       // Clear the query param
       router.replace("/exams");
     }
-  }, [searchParams, router]);
+  }, [session, searchParams, router]);
 
   useEffect(() => {
+    let current = true;
     if (session) {
       fetch("/api/exams")
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error("Could not load exams");
+          return res.json();
+        })
         .then((data) => {
+          if (!current) return;
           setExams(data);
+          setLoadError(false);
+          setLoading(false);
+        })
+        .catch(() => {
+          if (!current) return;
+          setLoadError(true);
           setLoading(false);
         });
     }
+    return () => { current = false; };
   }, [session]);
 
-  if (status === "loading" || loading) {
+  if (!session || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="spinner" />
@@ -103,7 +116,9 @@ function ExamsContent() {
           </motion.div>
         </div>
 
-        {exams.length === 0 ? (
+        {loadError ? (
+          <p role="alert">Could not load exams and quizzes. Please refresh to try again.</p>
+        ) : exams.length === 0 ? (
           <div className="bg-white border border-gray-100 rounded-xl p-8 sm:p-12 text-center">
             <div className="w-14 h-14 sm:w-16 sm:h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-gray-400" />
@@ -147,7 +162,7 @@ function ExamsContent() {
                                 </span>
                               )}
                               <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full uppercase tracking-wide">
-                                {exam.course.title}
+                                {exam.course?.title}
                               </span>
                             </div>
                           </div>
@@ -245,7 +260,7 @@ function ExamsContent() {
                             <BookOpen className="w-6 h-6 text-[#075aae]" />
                           </div>
                           <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full uppercase tracking-wide">
-                            {exam.course.title}
+                            All students
                           </span>
                         </div>
 
@@ -256,17 +271,6 @@ function ExamsContent() {
                           {exam.description}
                         </p>
 
-                        <div className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-                          <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>60 mins</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-xs text-gray-500">
-                            <Award className="w-3.5 h-3.5" />
-                            <span>100 marks</span>
-                          </div>
-                        </div>
-
                         {exam.formUrl ? (
                           <a
                             href={exam.formUrl}
@@ -274,7 +278,7 @@ function ExamsContent() {
                             rel="noopener noreferrer"
                             className="w-full flex items-center justify-center gap-2 py-3 bg-gradient-to-r from-[#075aae] to-[#0652a0] text-white rounded-lg font-semibold text-sm hover:shadow-lg hover:shadow-blue-500/25 transition-all hover:-translate-y-0.5"
                           >
-                            <span>Start Exam</span>
+                            <span>Open quiz</span>
                             <ExternalLink className="w-4 h-4" />
                           </a>
                         ) : (
