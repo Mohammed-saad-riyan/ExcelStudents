@@ -40,6 +40,7 @@ export async function GET() {
     title: e.title,
     description: e.description,
     courseId: e.course_id,
+    courseIds: e.quiz_course_ids,
     type: e.type,
     examType: e.exam_type || e.type,
     duration: e.duration,
@@ -62,6 +63,17 @@ export async function GET() {
   return NextResponse.json({ exams: transformedExams, courses });
 }
 
+async function validateQuizCourses(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === "string" && id.length)) {
+    return NextResponse.json({ error: "Select at least one course." }, { status: 400 });
+  }
+  const { data, error } = await supabase.from("courses").select("id").in("id", ids);
+  if (error) return NextResponse.json({ error: "Could not check courses." }, { status: 500 });
+  if (data.length !== new Set(ids).size) {
+    return NextResponse.json({ error: "One or more selected courses no longer exist." }, { status: 400 });
+  }
+}
+
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session || (session.user as { role: string }).role !== "admin") {
@@ -77,7 +89,9 @@ export async function POST(request: Request) {
 
   // Google Form exam (external)
   if (type === "final") {
-    const { formUrl } = body;
+    const { formUrl, courseIds } = body;
+    const invalid = await validateQuizCourses(courseIds);
+    if (invalid) return invalid;
     const { data: exam, error } = await supabase
       .from("exams")
       .insert({
@@ -87,6 +101,7 @@ export async function POST(request: Request) {
         title,
         description: description || "",
         course_id: null,
+        quiz_course_ids: [...new Set(courseIds)],
         form_url: formUrl || null,
         duration: 0,
         total_marks: 0,
@@ -185,6 +200,12 @@ export async function PATCH(request: Request) {
   }
 
   const data: Record<string, unknown> = {};
+  if (body.courseIds !== undefined) {
+    const invalid = await validateQuizCourses(body.courseIds);
+    if (invalid) return invalid;
+    data.quiz_course_ids = [...new Set(body.courseIds)];
+    data.course_id = null;
+  }
   if (isActive !== undefined) data.is_active = isActive;
   if (formUrl !== undefined) data.form_url = formUrl;
   if (title !== undefined) data.title = title;
@@ -195,12 +216,11 @@ export async function PATCH(request: Request) {
   if (sections !== undefined) data.sections = JSON.stringify(sections);
   if (instructions !== undefined) data.instructions = instructions;
 
-  const { data: exam, error } = await supabase
-    .from("exams")
-    .update(data)
-    .eq("id", examId)
-    .select()
-    .single();
+  let update = supabase.from("exams").update(data).eq("id", examId);
+  if (body.courseIds !== undefined) {
+    update = update.or("exam_type.eq.google_form,and(type.eq.final,exam_type.is.null),and(type.eq.final,exam_type.eq.final)");
+  }
+  const { data: exam, error } = await update.select().single();
 
   if (error) {
     return NextResponse.json({ error: "Failed to update exam" }, { status: 500 });

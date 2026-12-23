@@ -18,7 +18,6 @@ import {
   Pencil,
   Link,
   FileText,
-  Settings,
   Clock,
   Award,
 } from "lucide-react";
@@ -34,6 +33,7 @@ interface ExamItem {
   duration: number;
   totalMarks: number;
   createdAt: string;
+  courseIds: string[];
   course: { id: string; title: string } | null;
   _count: { attempts: number };
 }
@@ -42,6 +42,8 @@ export default function AdminExamsPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [exams, setExams] = useState<ExamItem[]>([]);
+  const [courses, setCourses] = useState<{ id: string; title: string }[]>([]);
+  const [courseIds, setCourseIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingExam, setEditingExam] = useState<string | null>(null);
@@ -66,17 +68,19 @@ export default function AdminExamsPage() {
     const res = await fetch("/api/admin/exams");
     const data = await res.json();
     setExams(data.exams || []);
+    setCourses(data.courses || []);
     setLoading(false);
   };
 
   const handleCreate = async () => {
-    if (!form.title || !form.description) return;
+    if (!form.title || !form.description || !courseIds.length) return;
     setSaving(true);
     const response = await fetch("/api/admin/exams", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         type: "final",
+        courseIds,
         title: form.title,
         description: form.description,
         formUrl: form.formUrl || null,
@@ -92,13 +96,18 @@ export default function AdminExamsPage() {
     fetchExams();
   };
 
-  const handleUpdateUrl = async (examId: string) => {
+  const handleUpdateQuiz = async (examId: string) => {
     setSaving(true);
-    await fetch("/api/admin/exams", {
+    const response = await fetch("/api/admin/exams", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ examId, formUrl: form.formUrl || null }),
+      body: JSON.stringify({ examId, courseIds, formUrl: form.formUrl || null }),
     });
+    if (!response.ok) {
+      setSaving(false);
+      alert("Could not save quiz visibility. Please try again.");
+      return;
+    }
     setEditingExam(null);
     setForm({ title: "", description: "", formUrl: "" });
     setSaving(false);
@@ -120,7 +129,8 @@ export default function AdminExamsPage() {
     fetchExams();
   };
 
-  const startEditUrl = (exam: ExamItem) => {
+  const startEditQuiz = (exam: ExamItem) => {
+    setCourseIds(exam.courseIds || []);
     setEditingExam(exam.id);
     setForm({ title: "", description: "", formUrl: exam.formUrl || "" });
     setShowForm(false);
@@ -145,6 +155,25 @@ export default function AdminExamsPage() {
   const onPlatformExams = exams.filter(e => e.examType === "on_platform" || e.type === "on_platform");
   const googleFormExams = exams.filter(e => e.examType !== "on_platform" && e.type !== "on_platform");
 
+  const coursePicker = (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-gray-700">Visible to students in these courses</legend>
+      <div className="flex flex-wrap gap-3">
+        {courses.map(course => (
+          <label key={course.id} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={courseIds.includes(course.id)}
+              onChange={event => {
+                const checked = event.target.checked;
+                setCourseIds(ids => checked ? [...ids, course.id] : ids.filter(id => id !== course.id));
+              }} />
+            {course.title}
+          </label>
+        ))}
+      </div>
+      {!courseIds.length && <p className="text-xs text-gray-500">Select at least one course.</p>}
+    </fieldset>
+  );
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6 lg:space-y-8">
@@ -167,7 +196,7 @@ export default function AdminExamsPage() {
                 Create Exam
               </button>
               <button
-                onClick={() => { setShowForm(true); setEditingExam(null); setForm({ title: "", description: "", formUrl: "" }); }}
+                onClick={() => { setCourseIds([]); setShowForm(true); setEditingExam(null); setForm({ title: "", description: "", formUrl: "" }); }}
                 className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-xl hover:bg-gray-200 transition-all"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -232,13 +261,14 @@ export default function AdminExamsPage() {
                 </div>
               </div>
 
+              {coursePicker}
               <div className="flex justify-end gap-2 pt-2">
                 <button onClick={resetForm} className="px-4 py-2 text-sm text-gray-500 hover:bg-gray-100 rounded-lg">
                   Cancel
                 </button>
                 <button
                   onClick={handleCreate}
-                  disabled={saving || !form.title || !form.description}
+                  disabled={saving || !form.title || !form.description || !courseIds.length}
                   className="flex items-center gap-1.5 px-5 py-2 bg-[#075aae] text-white text-sm font-medium rounded-lg hover:bg-[#064a8e] transition-colors disabled:opacity-50"
                 >
                   {saving ? (
@@ -384,7 +414,7 @@ export default function AdminExamsPage() {
                         </div>
                         <div>
                           <h4 className="font-semibold text-gray-900">{exam.title}</h4>
-                          <p className="text-xs text-gray-500 mt-0.5">All students</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{courses.filter(course => exam.courseIds?.includes(course.id)).map(course => course.title).join(", ") || "Hidden until courses are selected"}</p>
                           {exam.formUrl ? (
                             <a
                               href={exam.formUrl}
@@ -403,11 +433,11 @@ export default function AdminExamsPage() {
 
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => startEditUrl(exam)}
+                          onClick={() => startEditQuiz(exam)}
                           className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-[#075aae] bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5" />
-                          Edit URL
+                          Edit visibility &amp; URL
                         </button>
 
                         <button
@@ -458,7 +488,8 @@ export default function AdminExamsPage() {
                         transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <div className="border-t border-gray-100 bg-gray-50/50 p-5">
+                        <div className="border-t border-gray-100 bg-gray-50/50 p-5 space-y-4">
+                          {coursePicker}
                           <div className="flex items-center gap-2">
                             <Link className="w-4 h-4 text-gray-400 shrink-0" />
                             <input
@@ -469,8 +500,8 @@ export default function AdminExamsPage() {
                               className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                             />
                             <button
-                              onClick={() => handleUpdateUrl(exam.id)}
-                              disabled={saving}
+                              onClick={() => handleUpdateQuiz(exam.id)}
+                              disabled={saving || !courseIds.length}
                               className="px-4 py-2 bg-[#075aae] text-white text-sm font-medium rounded-lg hover:bg-[#064a8e] transition-colors disabled:opacity-50"
                             >
                               Save

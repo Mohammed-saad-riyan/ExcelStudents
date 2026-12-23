@@ -8,14 +8,13 @@ export async function GET() {
   const userId = (session?.user as { id: string } | undefined)?.id;
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: enrollments } = await supabase.from("enrollments").select("course_id").eq("user_id", userId);
+  const { data: enrollments, error: enrollmentError } = await supabase.from("enrollments").select("course_id").eq("user_id", userId);
   const enrolledCourseIds = enrollments?.map(e => e.course_id) || [];
 
-  // Older Google Form quizzes use the final type and may still have a course.
-  const googleFormQuizzes = "exam_type.eq.google_form,and(type.eq.final,exam_type.is.null),and(type.eq.final,exam_type.eq.final)";
-  const visibility = enrolledCourseIds.length
-    ? `${googleFormQuizzes},course_id.in.(${enrolledCourseIds.map(id => JSON.stringify(id)).join(",")})`
-    : googleFormQuizzes;
+  if (enrollmentError) return NextResponse.json({ error: "Failed to load enrollments" }, { status: 500 });
+  if (!enrolledCourseIds.length) return NextResponse.json([]);
+
+  const ids = enrolledCourseIds.map(id => JSON.stringify(id)).join(",");
   const { data: exams, error } = await supabase
     .from("exams")
     .select(`
@@ -23,7 +22,7 @@ export async function GET() {
       courses:course_id (title)
     `)
     .eq("is_active", true)
-    .or(visibility)
+    .or(`course_id.in.(${ids}),quiz_course_ids.ov.{${ids}}`)
     .order("created_at", { ascending: false });
 
   if (error) {

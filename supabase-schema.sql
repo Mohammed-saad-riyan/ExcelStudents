@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS exams (
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   course_id TEXT REFERENCES courses(id) ON DELETE CASCADE,
+  quiz_course_ids TEXT[] NOT NULL DEFAULT '{}',
   type TEXT NOT NULL DEFAULT 'mcq', -- mcq | final
   duration INTEGER NOT NULL DEFAULT 0, -- minutes (0 for final exams)
   total_marks INTEGER NOT NULL DEFAULT 0,

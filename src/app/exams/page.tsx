@@ -259,9 +259,7 @@ function ExamsContent() {
                           <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
                             <BookOpen className="w-6 h-6 text-[#075aae]" />
                           </div>
-                          <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2.5 py-1 rounded-full uppercase tracking-wide">
-                            All students
-                          </span>
+
                         </div>
 
                         <h3 className="text-lg font-bold text-gray-900 mb-2 group-hover:text-[#075aae] transition-colors">
